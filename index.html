@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#121015">
+<meta name="apple-mobile-web-app-title" content="Cmdr Clock">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
+<link rel="manifest" href="manifest.json">
+<title>Commander Clock</title>
+<meta name="claude:search" content="A chess-clock style turn timer and life counter for multiplayer Commander card games. Players pick the player count, starting life, first player and a per-turn or time-bank clock, then tap to pass the turn around the table. Dark full-screen panels in mana colours, or a photo chosen from the camera roll, face each seat, with large life totals, a countdown that goes red in overtime and a soft red pulse at low life. Each player can track poison counters and commander damage from each opponent, and the layout adapts to phones, tablets and computers. Also known as a life tracker or game timer.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Cinzel:wght@600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a game-night tool, sharp and legible across a table, no decoration that slows a tap.
+   IDEA: a tournament chess clock crossed with a playmat: each seat gets its own slab of colour facing them.
+   PICTURE: the table itself; in setup a live seating map, in play the full-screen rotated panels.
+   COLOUR and TYPE: near-black felt #121015, five mana colours plus grey; Cinzel for names, Barlow Condensed for numbers.
+   LAYOUT: setup is one calm column on a phone; play is an edge-to-edge grid with one centre pause button. */
+:root{color-scheme:dark;--bg:#121015;--ink:#f2eee6;--mute:#a59fae;--line:#2c2733;--card:#1b1820;--acc:#e0b64a}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Barlow Condensed",system-ui,sans-serif;overflow-x:clip}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
+button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.hide{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#setup{max-width:520px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 28px) max(18px,env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + 40px) max(18px,env(safe-area-inset-left))}
+h1{font:700 34px/1.05 Cinzel,serif;margin:0 0 4px;letter-spacing:.01em}
+.sub{color:var(--mute);margin:0 0 22px;font-size:17px}
+.f{margin:0 0 20px}
+.f>label,.lab{display:block;font-weight:600;font-size:15px;color:var(--mute);margin:0 0 7px}
+.help{font-size:14px;color:var(--mute);margin:7px 0 0;line-height:1.35}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button{flex:1 1 0;min-height:46px;padding:0 12px;border-radius:10px;background:var(--card);border:1px solid var(--line);font-size:18px;font-weight:600;white-space:nowrap}
+.seg button[aria-pressed=true]{background:var(--ink);color:#121015;border-color:var(--ink)}
+.chips button{flex:0 1 auto}
+.step{display:flex;align-items:center;gap:10px}
+.step button{width:52px;height:52px;border-radius:12px;background:var(--card);border:1px solid var(--line);font-size:26px;font-weight:600}
+.step output{flex:1;text-align:center;font:700 40px/1 "Barlow Condensed";font-variant-numeric:tabular-nums}
+.seats{display:grid;grid-template-columns:auto minmax(0,1fr);gap:14px;align-items:start}
+.pv.land{width:220px;height:140px}
+.pv{width:132px;height:220px;border:2px solid var(--line);border-radius:22px;padding:6px;display:grid;gap:4px;background:#0b0a0d}
+.pv button{border-radius:8px;background:var(--c);color:var(--k);font:700 15px/1 "Barlow Condensed";display:grid;place-items:center;position:relative}
+.pv button.f1::after{content:"1st";position:absolute;top:3px;right:4px;font-size:11px;background:#121015;color:var(--acc);padding:1px 4px;border-radius:4px}
+.nm{display:grid;gap:6px}
+.nr{display:grid;grid-template-columns:44px 22px minmax(0,1fr) 44px;align-items:center;gap:6px}
+.ph{position:relative;width:44px;height:44px;border-radius:10px;border:1px dashed #5a5363;background:var(--card) center/cover no-repeat;display:grid;place-items:center;cursor:pointer;color:var(--mute)}
+.ph.set{border:2px solid var(--c)}
+.ph.set svg{display:none}
+.ph svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8}
+.ph input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
+.clr{position:absolute;top:-8px;right:-8px;width:24px;height:24px;border-radius:50%;background:#2a2531;border:2px solid var(--bg);font-size:14px;line-height:1;z-index:1}
+.pv button{background:var(--c) center/cover;text-shadow:0 1px 3px #000a}
+.msg{color:#ff8a8a}
+.dot{width:44px;height:44px;border-radius:50%;background:var(--c);border:2px solid #0006}
+.ord{color:var(--mute);font-weight:600;text-align:center}
+.nr input{height:44px;width:100%;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 10px;font:600 17px "Barlow Condensed"}
+.go{width:100%;min-height:58px;border-radius:14px;background:var(--acc);color:#1a1408;font:700 22px "Barlow Condensed";margin-top:6px}
+.res{width:100%;min-height:48px;border-radius:12px;border:1px solid var(--acc);color:var(--acc);font-weight:700;font-size:18px;margin:0 0 20px}
+@media(max-width:360px){.seats{grid-template-columns:1fr}.pv{margin:0 auto}}
+</style>
+<main id="setup">
+  <h1>Commander Clock</h1>
+  <p class="sub">Life totals and a chess clock for the table.</p>
+  <button class="res hide" id="resume">Resume game in progress</button>
+  <div class="f"><span class="lab">Players</span><div class="seg" id="sN"></div></div>
+  <div class="f"><span class="lab">Starting life</span><div class="seg" id="sL"></div></div>
+  <div class="f"><span class="lab">Clock</span><div class="seg" id="sM"></div></div>
+  <div class="f"><span class="lab" id="tmLbl">Time per turn</span>
+    <div class="step"><button id="tmD" aria-label="Less time">−</button><output id="tmV">2:00</output><button id="tmU" aria-label="More time">+</button></div>
+    <p class="help" id="tmH"></p></div>
+  <div class="f"><span class="lab">End your turn by</span><div class="seg" id="sP"></div></div>
+  <div class="f"><span class="lab">Seats, clockwise from the bottom</span>
+    <div class="seats"><div class="pv" id="pv"></div><div class="nm" id="nm"></div></div>
+    <p class="help">Lay the phone flat in the middle of the table. Tap a colour dot to change it, the photo square to set a background from your camera roll, and a seat in the map to make it go first.</p>
+    <p class="help msg hide" id="imgMsg"></p></div>
+  <div class="f"><span class="lab">Flash red at low life</span><div class="seg" id="sW"></div></div>
+  <div class="f"><span class="lab">Commander damage also lowers life</span><div class="seg" id="sC"></div>
+    <p class="help">Lethal at 21 from one commander or 10 poison. A player who hits either is greyed out and skipped, like reaching 0 life.</p></div>
+  <div class="f"><span class="lab">Screen layout</span><div class="seg" id="sV"></div>
+    <p class="help">“Face each seat” is for a phone or iPad lying flat on the table. “All upright” is for a laptop or a propped-up screen everyone looks at from one side.</p></div>
+  <div class="f"><span class="lab">First player</span><div class="seg chips" id="sF"></div></div>
+  <div class="f"><span class="lab">Beep when time runs out</span><div class="seg" id="sS"></div></div>
+  <button class="go" id="start">Start game</button>
+</main>
+
+<style>
+#game{position:fixed;inset:0;background:#08070a;overscroll-behavior:none;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#grid{position:absolute;inset:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);display:grid;gap:5px;padding:5px}
+.pnl{position:relative;container-type:size;overflow:hidden;border-radius:16px;background:color-mix(in srgb,var(--c) 30%,#0d0c10);color:#ece7df;transition:background .2s}
+.pnl.on{background:var(--c);color:var(--k);box-shadow:inset 0 0 0 3px #fff8}
+.pnl.out{filter:grayscale(1);opacity:.45}
+.pnl.flash{animation:fl .5s ease-out}
+.pnl.img .in{background:var(--img) center/cover no-repeat;color:#fff;text-shadow:0 2px 6px #000c}
+.pnl.img .in::before{content:"";position:absolute;inset:0;background:#000a;z-index:-1;transition:background .2s}
+.pnl.img .in{z-index:0;isolation:isolate}
+.pnl.img.on .in::before{background:linear-gradient(#0007,#0002 40%,#0006)}
+.pnl.img.on .in{box-shadow:inset 0 0 0 4px var(--c)}
+.pnl::after{content:"";position:absolute;inset:0;background:#e0182d;opacity:0;pointer-events:none;z-index:1;border-radius:inherit}
+.pnl.low::after{opacity:.24;animation:lo 1.6s ease-in-out infinite}
+@keyframes lo{0%,100%{opacity:0}50%{opacity:.32}}
+@keyframes fl{0%{box-shadow:inset 0 0 0 60px #fff6}100%{box-shadow:inset 0 0 0 3px #fff8}}
+.in{position:absolute;left:50%;top:50%;width:100cqw;height:100cqh;transform:translate(-50%,-50%);display:grid;grid-template-rows:auto minmax(0,1fr) auto;padding:3.5cqmin 4cqmin;pointer-events:none}
+.r90{width:100cqh;height:100cqw;transform:translate(-50%,-50%) rotate(90deg)}
+.r270{width:100cqh;height:100cqw;transform:translate(-50%,-50%) rotate(-90deg)}
+.r180{transform:translate(-50%,-50%) rotate(180deg)}
+.hd{display:flex;justify-content:space-between;gap:8px;align-items:baseline;font-size:max(13px,6cqmin);line-height:1.1}
+.hd b{font:700 1em Cinzel,serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hd span{opacity:.75;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
+.md{display:grid;grid-template-columns:1fr auto 1fr;align-items:center}
+.lb{pointer-events:auto;height:100%;max-height:70cqh;font:600 max(28px,14cqmin)/1 "Barlow Condensed";opacity:.55;touch-action:none;border-radius:14px}
+.lb:active{background:#0002;opacity:1}
+.lf{position:relative;font:700 max(44px,min(38cqmin,300px))/.9 "Barlow Condensed";font-variant-numeric:tabular-nums;text-align:center;min-width:1.6ch}
+.dl{position:absolute;left:50%;top:-.1em;transform:translate(-50%,-100%);font-size:.3em;font-weight:700;opacity:0;transition:opacity .2s;white-space:nowrap}
+.dl.v{opacity:.9}
+.ft{display:flex;flex-direction:column;align-items:center;gap:1cqmin}
+.ck{font:600 max(17px,10cqmin)/1 "Barlow Condensed";font-variant-numeric:tabular-nums;padding:.12em .4em;border-radius:.3em;background:#0005;color:#fff;white-space:nowrap}
+.on .ck{font-size:max(24px,17cqmin)}
+.ck.warn{background:#f5a623;color:#111}
+.ck.over{background:#d7263d;color:#fff}
+.on .ck.over{animation:pu 1s infinite}
+@keyframes pu{50%{background:#7d0f1e}}
+.tip{font-size:max(12px,min(4.5cqmin,22px));opacity:.7;font-weight:600}
+.cb{pointer-events:auto;font:600 max(13px,min(5cqmin,24px))/1 "Barlow Condensed";padding:.45em .8em;min-height:34px;border-radius:999px;background:#0004;color:inherit;border:1px solid currentColor;opacity:.85;white-space:nowrap}
+.cb.hot{background:#d7263d;color:#fff;border-color:#d7263d;opacity:1}
+#cv{position:absolute;inset:0;z-index:4;background:#08070af2;container-type:size}
+#cv .cvi{position:absolute;left:50%;top:50%;width:100cqw;height:100cqh;transform:translate(-50%,-50%);overflow:auto;padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+#cv .cvi.r90{width:100cqh;height:100cqw;transform:translate(-50%,-50%) rotate(90deg)}
+#cv .cvi.r270{width:100cqh;height:100cqw;transform:translate(-50%,-50%) rotate(-90deg)}
+#cv .cvi.r180{transform:translate(-50%,-50%) rotate(180deg)}
+.cw{max-width:760px;margin:0 auto}
+.ch{display:flex;align-items:center;gap:12px;margin:0 0 14px}
+.ch h2{flex:1;font:700 24px/1.1 Cinzel,serif;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ch button{min-height:46px;padding:0 20px;border-radius:12px;background:var(--acc);color:#1a1408;font-weight:700;font-size:19px}
+.cs{font-weight:600;color:var(--mute);font-size:15px;margin:16px 0 8px}
+.cr{display:grid;grid-template-columns:40px minmax(0,1fr) 52px 64px 52px;align-items:center;gap:8px;background:#1b1820;border-radius:12px;padding:6px 8px;margin-bottom:6px}
+.cr .sw{width:40px;height:40px;border-radius:8px;background:var(--c) center/cover}
+.cr b{font-weight:600;font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cr button{height:48px;border-radius:10px;background:#2a2531;font-size:26px;font-weight:600}
+.cr output{text-align:center;font:700 32px/1 "Barlow Condensed";font-variant-numeric:tabular-nums}
+.cr output.lethal{color:#ff5a6a}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));column-gap:10px}
+.pnl:not(.on) .tip{display:none}
+#hub{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:56px;height:56px;border-radius:50%;background:#121015;border:3px solid #08070a;box-shadow:0 2px 10px #000a;display:grid;place-items:center;z-index:2}
+#game.up #hub{left:auto;top:auto;right:calc(env(safe-area-inset-right) + 14px);bottom:calc(env(safe-area-inset-bottom) + 14px);transform:none}
+#hub svg{width:22px;height:22px;fill:#f2eee6}
+#ov{position:absolute;inset:0;background:#08070ad0;display:grid;place-items:center;z-index:3;padding:24px;backdrop-filter:blur(3px)}
+.box{width:min(340px,100%);background:#1b1820;border:1px solid #2c2733;border-radius:20px;padding:22px;text-align:center}
+.box h2{font:700 26px/1.1 Cinzel,serif;margin:0 0 6px}
+.box p{margin:0 0 18px;color:var(--mute);font-size:17px}
+.box p b{color:var(--ink)}
+.box button{display:block;width:100%;min-height:50px;border-radius:12px;background:#2a2531;font-weight:700;font-size:19px;margin-top:8px}
+.box button.pri{background:var(--acc);color:#1a1408}
+.box button:disabled{opacity:.35}
+.box button.arm{background:#d7263d;color:#fff}
+</style>
+<section id="game" class="hide">
+  <div id="grid"></div>
+  <button id="hub" aria-label="Pause"><svg viewBox="0 0 24 24"><rect x="5" y="4" width="5" height="16" rx="1"/><rect x="14" y="4" width="5" height="16" rx="1"/></svg></button>
+  <div id="ov"><div class="box" id="box"></div></div>
+  <div id="cv" class="hide"><div class="cvi" id="cvi"></div></div>
+</section>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const COL=[['#2f6fb5','#fff'],['#c8432f','#fff'],['#2f7d4d','#fff'],['#e9dfc0','#1a1612'],['#4a3d5c','#fff'],['#8a8f98','#111'],['#c9962c','#1a1408']];
+const KEY='cmdclock-v1';
+let cfg={n:4,life:40,mode:'turn',turnSecs:120,bankSecs:1200,pass:'active',first:-1,sound:true,names:[1,2,3,4,5,6].map(i=>'Player '+i),colors:[0,1,2,3,4,5],low:10,cmdLife:true,view:matchMedia('(pointer:fine)').matches?'up':'seat'};
+const POISON=10,CMD=21;
+let G=null,imgs=[];
+const IKEY='cmdclock-img';
+try{const s=JSON.parse(localStorage.getItem(KEY));if(s){if(s.cfg)cfg={...cfg,...s.cfg};if(s.G)G=s.G}}catch(e){}
+try{imgs=JSON.parse(localStorage.getItem(IKEY))||[]}catch(e){}
+if(G){G.running=false;G.p.forEach(p=>{p.poison=p.poison||0;if(!Array.isArray(p.cmd))p.cmd=Array(G.n).fill(0)})}
+const maxCmd=p=>Math.max(0,...p.cmd);
+const dead=p=>p.life<=0||p.poison>=POISON||maxCmd(p)>=CMD;
+const land=()=>innerWidth>innerHeight;
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify({cfg,G}))}catch(e){}};
+const saveImgs=()=>{try{localStorage.setItem(IKEY,JSON.stringify(imgs));return true}catch(e){return false}};
+/* shrink a camera-roll photo to a small JPEG so several fit in on-device storage */
+function shrink(file){return new Promise((res,rej)=>{const u=URL.createObjectURL(file),im=new Image();
+  im.onload=()=>{const s=Math.min(1,720/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*s);c.height=Math.round(im.height*s);c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);res(c.toDataURL('image/jpeg',.78))};
+  im.onerror=()=>{URL.revokeObjectURL(u);rej()};im.src=u})}
+const bg=i=>imgs[i]?`url('${imgs[i]}')`:'';
+function imgNote(t){const m=$('#imgMsg');m.textContent=t||'';m.classList.toggle('hide',!t)}
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=(ms,up)=>{const neg=ms<0;let s=(neg||up)?Math.floor(Math.abs(ms)/1000):Math.ceil(ms/1000);const m=Math.floor(s/60);s%=60;return(neg?'−':'')+m+':'+String(s).padStart(2,'0')};
+const nameOf=i=>(cfg.names[i]||'').trim()||'Player '+(i+1);
+const col=i=>COL[cfg.colors[i]%COL.length];
+
+/* seats in clockwise turn order: bottom (odd counts), left column upward, right column downward */
+/* upright: reading order, everyone faces the same way (laptops, propped-up screens) */
+function seats(n,L=land(),view=cfg.view){
+  if(view==='up'){
+    const cols=L?(n<=3?n:n===4?2:3):(n<=3?1:2),rows=Math.ceil(n/cols),s=[];
+    for(let i=0;i<n;i++)s.push({r:Math.floor(i/cols)+1,c:i%cols+1,rot:0});
+    s[n-1].cs=rows*cols-n+1;
+    return{rows,cols,s};
+  }
+  const h=Math.floor(n/2),odd=n%2,s=[];
+  if(L){ /* landscape table: bottom row right to left, top row left to right, odd seat on the right end */
+    if(n===2)return{rows:1,cols:2,s:[{r:1,c:1,rot:90},{r:1,c:2,rot:270}]};
+    const cols=h+odd;
+    for(let c=h;c>=1;c--)s.push({r:2,c,rot:0});
+    for(let c=1;c<=h;c++)s.push({r:1,c,rot:180});
+    if(odd)s.push({r:1,c:cols,rs:2,rot:270});
+    return{rows:2,cols,s};
+  }
+  if(n===2)return{rows:2,cols:1,s:[{r:2,c:1,rot:0},{r:1,c:1,rot:180}]};
+  const rows=h+odd;
+  if(odd)s.push({r:rows,c:1,cs:2,rot:0});
+  for(let r=h;r>=1;r--)s.push({r,c:1,rot:90});
+  for(let r=1;r<=h;r++)s.push({r,c:2,rot:270});
+  return{rows,cols:2,s};
+}
+const area=s=>`grid-row:${s.r}${s.rs>1?' / span '+s.rs:''};grid-column:${s.c}${s.cs>1?' / span '+s.cs:''}`;
+
+/* ---------- setup ---------- */
+function seg(el,opts,val,pick){
+  el.innerHTML=opts.map(([v,l])=>`<button aria-pressed="${v===val}" data-v="${v}">${esc(l)}</button>`).join('');
+  el.onclick=e=>{const b=e.target.closest('button');if(!b)return;const o=opts.find(x=>String(x[0])===b.dataset.v);pick(o[0]);save();renderSetup()};
+}
+function renderSetup(){
+  if(cfg.first>=cfg.n)cfg.first=-1;
+  seg($('#sN'),[2,3,4,5,6].map(v=>[v,v]),cfg.n,v=>{cfg.n=v;renderNames()});
+  seg($('#sL'),[[20,'20'],[30,'30'],[40,'40']],cfg.life,v=>cfg.life=v);
+  seg($('#sM'),[['turn','Per turn'],['bank','Time bank']],cfg.mode,v=>cfg.mode=v);
+  seg($('#sP'),[['active','Tapping your panel'],['any','Tapping anywhere']],cfg.pass,v=>cfg.pass=v);
+  seg($('#sS'),[[true,'On'],[false,'Off']],cfg.sound,v=>cfg.sound=v);
+  seg($('#sW'),[[0,'Off'],[5,'≤ 5'],[10,'≤ 10'],[15,'≤ 15']],cfg.low,v=>cfg.low=v);
+  seg($('#sC'),[[true,'Yes'],[false,'No, track only']],cfg.cmdLife,v=>cfg.cmdLife=v);
+  seg($('#sV'),[['seat','Face each seat'],['up','All upright']],cfg.view,v=>cfg.view=v);
+  const t=cfg.mode==='turn';
+  $('#tmLbl').textContent=t?'Time per turn':'Time bank per player';
+  $('#tmV').textContent=fmt((t?cfg.turnSecs:cfg.bankSecs)*1000);
+  $('#tmH').textContent=t?'Every turn starts fresh at this time. Running out puts the player into overtime (red) rather than ending the turn.'
+    :'Like chess: each player has one pool of time that only runs on their turn. At zero they are flagged in red, and play can continue.';
+  $('#resume').classList.toggle('hide',!(G&&G.started));
+  renderDyn();
+}
+function renderNames(){
+  $('#nm').innerHTML=Array.from({length:cfg.n},(_,i)=>`<div class="nr"><button class="dot" data-i="${i}" aria-label="Change colour" style="--c:${col(i)[0]}"></button><span class="ord">${i+1}</span><input data-i="${i}" maxlength="14" value="${esc(cfg.names[i]||'')}" placeholder="Player ${i+1}" autocomplete="off">
+    <label class="ph ${imgs[i]?'set':''}" style="--c:${col(i)[0]};background-image:${bg(i)}" aria-label="Background photo for player ${i+1}"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M4 18l5-5 4 4 3-3 4 4"/></svg><input type="file" accept="image/*" data-i="${i}">${imgs[i]?`<button class="clr" data-i="${i}" aria-label="Remove photo">×</button>`:''}</label></div>`).join('');
+}
+$('#nm').addEventListener('change',async e=>{
+  const f=e.target.files&&e.target.files[0];if(!f)return;const i=+e.target.dataset.i;
+  try{const old=imgs[i];imgs[i]=await shrink(f);if(!saveImgs()){imgs[i]=old;saveImgs();imgNote('That photo would not fit in this phone’s storage for the app. Try removing another player’s photo first.')}else imgNote('')}
+  catch(err){imgNote('That file could not be read as a photo.')}
+  renderNames();renderDyn();
+});
+function renderDyn(){
+  const L=seats(cfg.n),pv=$('#pv');
+  pv.classList.toggle('land',land());
+  pv.style.gridTemplate=`repeat(${L.rows},1fr) / repeat(${L.cols},1fr)`;
+  pv.innerHTML=L.s.map((s,i)=>`<button data-i="${i}" class="${cfg.first===i?'f1':''}" style="${area(s)};--c:${col(i)[0]};--k:${imgs[i]?'#fff':col(i)[1]};${imgs[i]?'background-image:'+bg(i):''}">${i+1} ·${esc(nameOf(i).slice(0,6))}</button>`).join('');
+  seg($('#sF'),[[-1,'Random'],...Array.from({length:cfg.n},(_,i)=>[i,nameOf(i)])],cfg.first,v=>cfg.first=v);
+}
+$('#nm').addEventListener('input',e=>{const i=+e.target.dataset.i;cfg.names[i]=e.target.value;save();renderDyn()});
+$('#nm').addEventListener('click',e=>{
+  const x=e.target.closest('.clr');if(x){e.preventDefault();e.stopPropagation();imgs[+x.dataset.i]=null;saveImgs();imgNote('');renderNames();renderDyn();return}
+  const b=e.target.closest('.dot');if(!b)return;const i=+b.dataset.i;cfg.colors[i]=(cfg.colors[i]+1)%COL.length;save();renderNames();renderDyn()});
+$('#pv').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const i=+b.dataset.i;cfg.first=cfg.first===i?-1:i;save();renderDyn()});
+function stepTime(d){
+  if(cfg.mode==='turn')cfg.turnSecs=Math.min(600,Math.max(15,cfg.turnSecs+d*15));
+  else cfg.bankSecs=Math.min(5400,Math.max(60,cfg.bankSecs+d*60));
+  save();renderSetup();
+}
+$('#tmD').onclick=()=>stepTime(-1);$('#tmU').onclick=()=>stepTime(1);
+$('#start').onclick=()=>{G=newGame();save();showGame()};
+$('#resume').onclick=()=>showGame();
+
+/* ---------- game state ---------- */
+function newGame(){
+  const n=cfg.n,first=cfg.first>=0?cfg.first:Math.floor(Math.random()*n);
+  const start=(cfg.mode==='turn'?cfg.turnSecs:cfg.bankSecs)*1000;
+  return{n,mode:cfg.mode,turnMs:cfg.turnSecs*1000,first,active:first,round:1,started:false,running:false,hist:[],
+    p:Array.from({length:n},()=>({life:cfg.life,left:start,used:0,turn:0,turns:0,flag:false,poison:0,cmd:Array(n).fill(0)}))};
+}
+let last=0;
+const pos=i=>(i-G.first+G.n)%G.n;
+function nextIdx(){for(let k=1;k<=G.n;k++){const j=(G.active+k)%G.n;if(!dead(G.p[j]))return j}return(G.active+1)%G.n}
+function begin(){G.started=true;G.running=true;last=Date.now();const p=G.p[G.active];p.turns=Math.max(1,p.turns);initAudio();wake();save();update();renderOv()}
+function pause(){if(!G.running)return;tick();G.running=false;save();renderOv()}
+function resume(){G.running=true;last=Date.now();initAudio();wake();save();renderOv()}
+function pass(){
+  tick();
+  G.hist.push(JSON.stringify({active:G.active,round:G.round,p:G.p}));if(G.hist.length>15)G.hist.shift();
+  const nx=nextIdx();
+  if(pos(nx)<=pos(G.active))G.round++;
+  G.active=nx;
+  const p=G.p[nx];p.turns++;p.turn=0;
+  if(G.mode==='turn'){p.left=G.turnMs;p.flag=false}
+  last=Date.now();save();update();
+  const el=panels[nx];el.classList.remove('flash');void el.offsetWidth;el.classList.add('flash');
+}
+function undo(){const h=G.hist.pop();if(!h)return;Object.assign(G,JSON.parse(h));save();update();renderOv()}
+function tick(){
+  if(!G||!G.running)return;
+  const now=Date.now(),dt=now-last;last=now;
+  const p=G.p[G.active];p.left-=dt;p.used+=dt;p.turn+=dt;
+  if(p.left<=0&&!p.flag){p.flag=true;beep()}
+}
+
+/* ---------- game view ---------- */
+let panels=[],curL=null,built='',cvI=-1;
+function showGame(){
+  $('#setup').classList.add('hide');$('#game').classList.remove('hide');
+  const L=curL=seats(G.n),g=$('#grid');built=land()+cfg.view;$('#game').classList.toggle('up',cfg.view==='up');
+  g.style.gridTemplate=`repeat(${L.rows},minmax(0,1fr)) / repeat(${L.cols},minmax(0,1fr))`;
+  g.innerHTML=G.p.map((p,i)=>{const s=L.s[i],c=col(i);return`<div class="pnl${imgs[i]?' img':''}" data-i="${i}" style="${area(s)};--c:${c[0]};--k:${c[1]}${imgs[i]?';--img:'+bg(i):''}">
+    <div class="in ${s.rot?'r'+s.rot:''}"><div class="hd"><b>${esc(nameOf(i))}</b><span class="mt"></span></div>
+    <div class="md"><button class="lb" data-d="-1" aria-label="Lose life">−</button><div class="lf"><span class="lv"></span><span class="dl"></span></div><button class="lb" data-d="1" aria-label="Gain life">+</button></div>
+    <div class="ft"><button class="cb" data-i="${i}">Poison · Commander</button><span class="ck"></span><span class="tip">Tap to end turn</span></div></div></div>`}).join('');
+  panels=[...g.children];
+  update();renderOv();
+}
+function update(){
+  G.p.forEach((p,i)=>{
+    const el=panels[i];if(!el)return;
+    el.classList.toggle('on',i===G.active);
+    const d=dead(p),mc=maxCmd(p),cb=el.querySelector('.cb');
+    el.classList.toggle('out',d);
+    el.classList.toggle('low',cfg.low>0&&!d&&p.life<=cfg.low);
+    const parts=[];if(p.poison)parts.push('Poison '+p.poison);if(mc)parts.push('Cmdr '+mc);
+    cb.textContent=parts.length?parts.join(' · '):'Poison · Commander';
+    cb.classList.toggle('hot',p.poison>=POISON-3||mc>=CMD-6);
+    el.querySelector('.lv').textContent=p.life;
+    clock(i);
+  });
+}
+function clock(i){
+  const p=G.p[i],el=panels[i],ck=el.querySelector('.ck');
+  ck.textContent=fmt(p.left);
+  ck.classList.toggle('over',p.left<=0);
+  ck.classList.toggle('warn',p.left>0&&p.left<=10000&&(i===G.active||G.mode==='bank'));
+  el.querySelector('.mt').textContent=(p.turns?'T'+p.turns+' · ':'')+(G.mode==='turn'?'total '+fmt(p.used,1):'this turn '+fmt(i===G.active?p.turn:0,1));
+}
+let armed=null;
+function renderOv(){
+  const ov=$('#ov'),b=$('#box'),nm=`<b>${esc(nameOf(G.active))}</b>`;
+  $('#hub').classList.toggle('hide',!G.running);
+  if(G.running){ov.classList.add('hide');return}
+  ov.classList.remove('hide');armed=null;
+  b.innerHTML=G.started
+    ?`<h2>Paused</h2><p>Round ${G.round} · ${nm}'s turn</p>
+      <button class="pri" data-a="resume">Resume</button>
+      <button data-a="undo" ${G.hist.length?'':'disabled'}>Undo last pass</button>
+      <button data-a="restart">Restart game</button><button data-a="setup">Settings / new game</button>`
+    :`<h2>Ready</h2><p>${nm} goes first</p>
+      <button class="pri" data-a="begin">Start the clock</button><button data-a="setup">Back to settings</button>`;
+}
+$('#box').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;const a=b.dataset.a;
+  if(a==='resume')resume();
+  else if(a==='begin')begin();
+  else if(a==='undo')undo();
+  else if(a==='restart'){if(armed!==b){armed=b;b.classList.add('arm');b.textContent='Tap again to restart';return}G=newGame();save();showGame()}
+  else if(a==='setup'){$('#game').classList.add('hide');$('#setup').classList.remove('hide');renderNames();renderSetup()}
+});
+$('#hub').onclick=e=>{e.stopPropagation();pause()};
+
+/* life buttons: tap ±1, hold ±10 repeating */
+let hold=null,lastPass=0;
+const dtm={};
+function chg(i,d){
+  const p=G.p[i];p.life+=d;
+  const el=panels[i],dl=el.querySelector('.dl');
+  dtm[i]=dtm[i]||{v:0};dtm[i].v+=d;clearTimeout(dtm[i].t);
+  dl.textContent=(dtm[i].v>0?'+':'')+dtm[i].v;dl.classList.add('v');
+  dtm[i].t=setTimeout(()=>{dl.classList.remove('v');dtm[i].v=0},1600);
+  update();save();
+}
+const g=$('#grid');
+g.addEventListener('pointerdown',e=>{
+  const b=e.target.closest('.lb');if(!b)return;
+  const i=+b.closest('.pnl').dataset.i,d=+b.dataset.d;
+  hold={b,i,d,held:false};
+  hold.t=setTimeout(()=>{if(!hold)return;hold.held=true;chg(i,d*10);hold.iv=setInterval(()=>chg(i,d*10),450)},450);
+});
+const endHold=e=>{if(!hold)return;clearTimeout(hold.t);clearInterval(hold.iv);if(e.type==='pointerup'&&!hold.held&&e.target.closest('.lb')===hold.b)chg(hold.i,hold.d);hold=null};
+g.addEventListener('pointerup',endHold);g.addEventListener('pointercancel',endHold);
+g.addEventListener('click',e=>{
+  const cb=e.target.closest('.cb');if(cb){openCv(+cb.dataset.i);return}
+  if(e.target.closest('.lb')||!G.running)return;
+  const pn=e.target.closest('.pnl');
+  if(cfg.pass==='active'&&(!pn||+pn.dataset.i!==G.active))return;
+  const now=Date.now();if(now-lastPass<450)return;lastPass=now;
+  pass();
+});
+
+/* poison and commander damage sheet, turned to face the player who opened it */
+function openCv(i){cvI=i;const r=curL.s[i].rot;$('#cvi').className='cvi'+(r?' r'+r:'');$('#cv').classList.remove('hide');renderCv()}
+function closeCv(){cvI=-1;$('#cv').classList.add('hide')}
+function row(key,label,sw,v,lethal){
+  return`<div class="cr">${sw}<b>${label}</b><button data-k="${key}" data-d="-1" aria-label="Decrease">−</button><output class="${v>=lethal?'lethal':''}">${v}</output><button data-k="${key}" data-d="1" aria-label="Increase">+</button></div>`;
+}
+function renderCv(){
+  const i=cvI,p=G.p[i];
+  const opp=G.p.map((_,j)=>j).filter(j=>j!==i);
+  const sw=j=>`<span class="sw" style="--c:${col(j)[0]};${imgs[j]?'background-image:'+bg(j):''}"></span>`;
+  $('#cvi').innerHTML=`<div class="cw"><div class="ch"><h2>${esc(nameOf(i))} · life ${p.life}</h2><button data-k="done">Done</button></div>
+    <div class="cs">Poison counters · lethal at ${POISON}</div>
+    ${row('poison','Poison',`<span class="sw" style="--c:#3f8f3a"></span>`,p.poison,POISON)}
+    <div class="cs">Commander damage taken · lethal at ${CMD} from one commander${cfg.cmdLife?' · also lowers life':''}</div>
+    <div class="grid2">${opp.map(j=>row('c'+j,'From '+esc(nameOf(j)),sw(j),p.cmd[j],CMD)).join('')}</div></div>`;
+}
+$('#cv').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;const k=b.dataset.k,d=+b.dataset.d,p=G.p[cvI];
+  if(k==='done')return closeCv();
+  if(k==='poison')p.poison=Math.max(0,p.poison+d);
+  else{const j=+k.slice(1),nv=Math.max(0,p.cmd[j]+d),ch=nv-p.cmd[j];p.cmd[j]=nv;if(cfg.cmdLife&&ch)chg(cvI,-ch)}
+  save();update();renderCv();
+});
+
+/* rebuild the grid when a phone or iPad rotates or a window is resized across portrait/landscape */
+let rz;
+addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(()=>{
+  if(!$('#game').classList.contains('hide')&&G&&built!==land()+cfg.view){showGame();if(cvI>=0)openCv(cvI)}
+  if(!$('#setup').classList.contains('hide'))renderDyn();
+},150)});
+/* keyboard for computers: space or enter ends the turn, P or Escape pauses */
+addEventListener('keydown',e=>{
+  if($('#game').classList.contains('hide')||!G)return;
+  if(e.key==='Escape'&&cvI>=0){closeCv();return}
+  if(cvI>=0)return;
+  if((e.key===' '||e.key==='Enter')&&G.running){e.preventDefault();const n=Date.now();if(n-lastPass>450){lastPass=n;pass()}}
+  else if((e.key==='p'||e.key==='P'||e.key==='Escape')&&G.running)pause();
+});
+
+/* clock loop, sound, screen wake */
+let saveAt=0;
+setInterval(()=>{if(!G||!G.running||!panels.length)return;tick();clock(G.active);const n=Date.now();if(n-saveAt>2000){saveAt=n;save()}},100);
+let ac=null;
+function initAudio(){try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}}
+function beep(){
+  if(!cfg.sound||!ac)return;
+  try{const t=ac.currentTime;for(let k=0;k<3;k++){const o=ac.createOscillator(),v=ac.createGain();o.frequency.value=880;o.connect(v);v.connect(ac.destination);v.gain.setValueAtTime(.25,t+k*.22);v.gain.exponentialRampToValueAtTime(.001,t+k*.22+.15);o.start(t+k*.22);o.stop(t+k*.22+.16)}}catch(e){}
+}
+let wl=null;
+async function wake(){try{if('wakeLock' in navigator&&!wl){wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>wl=null)}}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&G&&G.running)wake();else save()});
+addEventListener('pagehide',save);
+
+renderNames();renderSetup();
+}
+</script>
+</body>
+</html>
